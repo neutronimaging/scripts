@@ -42,7 +42,7 @@ def read_images(fname,first,last, average = 'none', averageStack=False, stride=1
         Returns:
         Either a 2D or 3D numpy array in single precision float depending on the averageStack value.
     '''
-    tmp = read_image(fname.format(first))
+    tmp = read_image(fname.format(first)).squeeze()
     img = np.zeros([(last-first+1) // stride,tmp.shape[0],tmp.shape[1]],dtype='float32')
     img[0]=tmp.astype('float32')
     if 1<count :
@@ -57,7 +57,7 @@ def read_images(fname,first,last, average = 'none', averageStack=False, stride=1
                                                      averageStack=True)
     else :
         for idx in tqdm(np.arange(first,last+1,step=stride)) : 
-            img[(idx-first) // stride] = read_image(fname.format(idx))
+            img[(idx-first) // stride] = read_image(fname.format(idx)).squeeze().astype('float32')
 
     
     if averageStack == True :
