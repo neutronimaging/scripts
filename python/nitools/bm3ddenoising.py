@@ -45,12 +45,43 @@ def test_run():
     test_volume_limit(initial_size=(50, 50, 50), increment=(50, 50, 50), max_attempts=50)
     return
 
+class ROIError(ValueError):
+    """Invalid region of interest."""
+
+
+def check_roi(roi, image_shape=None):
+    """Check an ROI given as (x_start, x_end, y_start, y_end).
+
+    Without image_shape only the order and sign are checked; with image_shape (rows, cols)
+    the ROI must also lie inside the image. Raises ROIError with a readable message.
+    """
+    if len(roi) != 4:
+        raise ROIError(f"ROI must have four values x_start x_end y_start y_end, got {list(roi)}")
+    x_start, x_end, y_start, y_end = roi
+    if min(roi) < 0:
+        raise ROIError(f"ROI values must be non-negative, got {list(roi)}")
+    if x_start >= x_end or y_start >= y_end:
+        raise ROIError(
+            f"Empty ROI {list(roi)}: the format is x_start x_end y_start y_end with x_start < x_end "
+            f"and y_start < y_end (for the square from (300,300) to (556,556) use: -r 300 556 300 556)")
+    if image_shape is not None:
+        rows, cols = image_shape
+        if x_end > cols or y_end > rows:
+            raise ROIError(
+                f"ROI {list(roi)} is outside the image: x_end must be <= {cols} (width) "
+                f"and y_end <= {rows} (height)")
+
+
 def load_3d_volume(filepath, first, last,roi=None):
     """Load a 3D volume from a .tif, preserving its data type."""
+
+    if roi is not None:
+        check_roi(roi)  # fail before reading the images
 
     volume = rd.read_images(filepath, first=first, last=last)
 
     if roi is not None:
+        check_roi(roi, volume.shape[1:])
         x_start, x_end, y_start, y_end = roi
         volume = volume[:, y_start:y_end, x_start:x_end]
 
@@ -60,6 +91,7 @@ def load_3d_volume(filepath, first, last,roi=None):
 def save_3d_volume(volume, filepath):
     """Save a 3D volume to a .tif or .nrrd file, preserving its data type."""
 
+    Path(filepath).parent.mkdir(parents=True, exist_ok=True)
     rd.save_TIFF(filepath, volume)
 
 
@@ -270,9 +302,12 @@ if __name__ == "__main__":
     parser.add_argument('-v','--visualize', action='store_true',help='Visualize the denoising results')
     parser.add_argument('-f','--first',     type=int, default=None, help='First slice to denoise')
     parser.add_argument('-l','--last',      type=int, default=None, help='Last slice to denoise')
-    parser.add_argument('-r','--roi',       type=int, nargs=4, help='Region of interest (ROI) in the format: x_start x_end y_start y_end',default=None)
+    parser.add_argument('-r','--roi',       type=int, nargs=4, help='Region of interest (ROI) in the format: x_start x_end y_start y_end (not two corner points)',default=None)
     parser.add_argument('-t','--test',      action='store_true', help='Run test denoising on increasing volume sizes to determine the maximum size that can be processed without running out of memory') 
     parser.add_argument('-c','--config',    type=str, default=None, help='Path to a configuration file (.json) for denoising parameters (optional). CLI parameters will override.') 
     args = parser.parse_args()
 
-    run(args)
+    try:
+        run(args)
+    except ROIError as e:
+        parser.error(str(e))
